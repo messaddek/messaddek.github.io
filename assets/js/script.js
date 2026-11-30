@@ -137,35 +137,79 @@ $(document).ready(function () {
 
   var welcomeMessage = messages[currentLanguage].welcome;
 
-  function formatEmployment(workData) {
-    if (!workData || !workData.length) return "No employment history found.";
+  // On phones a "company    role    dates" row wraps into an unreadable
+  // block, so list commands are stacked there: one field per line, colour
+  // coded, with a blank line between entries.
+  var isNarrowScreen = window.innerWidth <= 768;
 
-    var output = "";
-    workData.forEach(function (job) {
-      output += "\n";
-      // Company
-      output += "[[b;#00ff41;]" + job.company + "]\n";
-      // Position & Date
-      var date = job.startDate + " - " + (job.endDate || "Present");
-      output += "[[b;#00d9ff;]" + job.position + "]  |  " + date + "\n";
-      // Location
-      if (job.location) {
-        output += "📍 " + job.location + "\n";
-      }
-      // Summary
-      if (job.summary) {
-        output += job.summary + "\n";
-      }
-      // Highlights
-      if (job.highlights && job.highlights.length) {
-        job.highlights.forEach(function (highlight) {
-          output += "• " + highlight + "\n";
-        });
-      }
-      output += "\n--------------------------------------------------\n";
-    });
-    return output;
+  function formatPeriod(start, end) {
+    var month = function (date) {
+      return date ? String(date).slice(0, 7) : "";
+    };
+    var present = currentLanguage === "fr" ? "Aujourd'hui" : "Present";
+    if (!start && !end) return "";
+    return (month(start) || "?") + " → " + (month(end) || present);
   }
+
+  function stackedList(items, fields) {
+    var esc = $.terminal.escape_brackets;
+    return (items || [])
+      .map(function (item) {
+        var lines = [];
+        var organisation = fields.organisation(item);
+        var title = fields.title(item);
+        var date = fields.date(item);
+        if (organisation) {
+          lines.push("[[b;#00ff41;]" + esc(organisation) + "]");
+        }
+        if (title) lines.push("[[;#00d9ff;]" + esc(title) + "]");
+        if (date) lines.push("[[;#8a8fa3;]" + esc(date) + "]");
+        return lines.join("\n");
+      })
+      .join("\n\n");
+  }
+
+  // Desktop keeps the plugin's one-row-per-entry table; phones get the
+  // stacked version of the same fields.
+  function listCommand(command, fields) {
+    if (!isNarrowScreen) {
+      command.type = "array";
+      command.handlers = fields;
+    } else {
+      command.type = "calculated";
+      command.dataIsObject = true;
+      command.handler = function (items) {
+        return stackedList(items, fields);
+      };
+    }
+    return command;
+  }
+
+  var employmentFields = {
+    organisation: function (job) {
+      return job.company;
+    },
+    title: function (job) {
+      return job.position;
+    },
+    date: function (job) {
+      return isNarrowScreen
+        ? formatPeriod(job.startDate, job.endDate)
+        : job.startDate + " - " + (job.endDate || "Present");
+    },
+  };
+
+  var educationFields = {
+    organisation: function (school) {
+      return school.institution;
+    },
+    title: function (school) {
+      return [school.studyType, school.area].filter(Boolean).join(" – ");
+    },
+    date: function (school) {
+      return formatPeriod(school.startDate, school.endDate);
+    },
+  };
 
   var settings = {
     showForks: false,
@@ -220,42 +264,24 @@ $(document).ready(function () {
           }
         },
       },
-      {
-        name: "employment",
-        title: "Employment",
-        description: "employment history",
-        data: "work",
-        type: "array",
-        handlers: {
-          organisation: function (job) {
-            return job.company;
-          },
-          title: function (job) {
-            return job.position;
-          },
-          date: function (job) {
-            return job.startDate + " - " + (job.endDate || "Present");
-          },
+      listCommand(
+        {
+          name: "employment",
+          title: "Employment",
+          description: "employment history",
+          data: "work",
         },
-      },
-      {
-        name: "work",
-        title: "Work",
-        description: "alias for employment",
-        data: "work",
-        type: "array",
-        handlers: {
-          organisation: function (job) {
-            return job.company;
-          },
-          title: function (job) {
-            return job.position;
-          },
-          date: function (job) {
-            return job.startDate + " - " + (job.endDate || "Present");
-          },
+        employmentFields
+      ),
+      listCommand(
+        {
+          name: "work",
+          title: "Work",
+          description: "alias for employment",
+          data: "work",
         },
-      },
+        employmentFields
+      ),
       {
         name: "spiritanimal",
         title: "Spirit Animal",
@@ -382,6 +408,21 @@ $(document).ready(function () {
     ],
   };
 
+  // Education has the same row layout; replace the built-in on phones only
+  if (isNarrowScreen) {
+    settings.customCommands.push(
+      listCommand(
+        {
+          name: "education",
+          title: "Education",
+          description: "education history",
+          data: "education",
+        },
+        educationFields
+      )
+    );
+  }
+
   // --- Android auto-Enter guard -------------------------------------------
   // jQuery Terminal guesses "Enter was pressed" on Android whenever the soft
   // keyboard fires an input event that leaves the text unchanged, then fakes
@@ -446,14 +487,6 @@ $(document).ready(function () {
   if (term && typeof term.scrollToBottom === "function") {
     term.scrollToBottom = function () {};
   }
-
-  // Reset scroll to top on load
-  setTimeout(function() {
-    var scroller = $(".terminal-scroller");
-    if (scroller.length) {
-      scroller.scrollTop(0);
-    }
-  }, 100);
 
   // Patch commandLineParse to handle arguments for 'lang' command
   // The CMDResume plugin attaches the internal object to the jQuery object as .CMDResume
@@ -560,6 +593,15 @@ $(document).ready(function () {
 
   function setupTerminal(terminal) {
     var $terminal = $(".terminal").first();
+
+    // Start at the top. The terminal scrolls itself to the prompt when it
+    // is created, which hid the top of the welcome message; this has to run
+    // once the terminal exists (a fixed delay fired too early on slow loads).
+    var $scroller = $terminal.find(".terminal-scroller");
+    $scroller.scrollTop(0);
+    setTimeout(function () {
+      $scroller.scrollTop(0);
+    }, 0);
 
     // Wrap long lines at word boundaries instead of cutting words in half
     // (matters on narrow screens, where almost every line wraps).

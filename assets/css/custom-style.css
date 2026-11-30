@@ -116,6 +116,14 @@ body::after {
   min-height: 500px;
 }
 
+/* The library's inner wrapper inherits the class above; without this it is
+   85vh tall inside the scroll area, so the terminal always overflowed and
+   started scrolled away from the top. */
+.terminal-scroller .terminal-wrapper {
+  height: auto;
+  min-height: 0;
+}
+
 /* Terminal container styling */
 .terminal {
   background: var(--terminal-bg) !important;
