@@ -43,6 +43,7 @@ $(document).ready(function () {
     var content = {
       en: {
         greeting: "Welcome to Mohammed Essaddek's Interactive Resume",
+        greetingMobile: "Welcome to Mohammed Essaddek's\nInteractive Resume",
         emoji: "🚀",
         commands: [
           { cmd: "help", desc: "see available commands", color: "#00ff41" },
@@ -52,6 +53,7 @@ $(document).ready(function () {
       },
       fr: {
         greeting: "Bienvenue sur le CV Interactif de Mohammed Essaddek",
+        greetingMobile: "Bienvenue sur le CV Interactif\nde Mohammed Essaddek",
         emoji: "🚀",
         commands: [
           { cmd: "help", desc: "voir les commandes", color: "#00ff41" },
@@ -66,7 +68,11 @@ $(document).ready(function () {
 
     if (isMobile) {
       // Clean mobile view without borders
-      output += "[[b;#00ff41;]" + data.greeting + "]\n\n";
+      // Pre-split so the title never breaks in the middle of a word
+      data.greetingMobile.split("\n").forEach(function (line) {
+        output += "[[b;#00ff41;]" + line + "]\n";
+      });
+      output += "\n";
       data.commands.forEach(function (item) {
         output +=
           "[[b;" + item.color + ";]" + item.cmd + "] - " + item.desc + "\n";
@@ -376,6 +382,57 @@ $(document).ready(function () {
     ],
   };
 
+  // --- Android auto-Enter guard -------------------------------------------
+  // jQuery Terminal guesses "Enter was pressed" on Android whenever the soft
+  // keyboard fires an input event that leaves the text unchanged, then fakes
+  // an Enter keydown. Predictive text / composition fires such events all the
+  // time, so half-typed commands were being submitted. We drop the library's
+  // guessed Enter and submit only on a real line-break from the keyboard.
+  var allowFakeEnter = false;
+  var lastRealEnter = 0;
+
+  // Bound before the terminal exists, so it runs ahead of the library handler.
+  $(document.documentElement).on("keydown", function (e) {
+    if (e.fake) {
+      if (e.which === 13 && !allowFakeEnter) {
+        e.stopImmediatePropagation();
+      }
+    } else if (e.key === "Enter") {
+      lastRealEnter = Date.now();
+    }
+  });
+
+  document.addEventListener(
+    "beforeinput",
+    function (e) {
+      var target = e.target;
+      if (!target || !target.closest || !target.closest(".cmd-editable")) {
+        return;
+      }
+      if (
+        e.inputType === "insertLineBreak" ||
+        e.inputType === "insertParagraph"
+      ) {
+        e.preventDefault();
+        // A real Enter keydown was already handled by the terminal
+        if (Date.now() - lastRealEnter < 300) {
+          return;
+        }
+        var enter = $.Event("keydown");
+        enter.which = 13;
+        enter.key = "Enter";
+        enter.fake = true;
+        allowFakeEnter = true;
+        try {
+          $(document.documentElement).trigger(enter);
+        } finally {
+          allowFakeEnter = false;
+        }
+      }
+    },
+    true
+  );
+
   // Initialize terminal with custom settings
   var term = $(".terminal-wrapper").CMDResume(
     getResumeJsonPath(currentLanguage),
@@ -435,56 +492,114 @@ $(document).ready(function () {
     }
   });
 
-  // Mobile keyboard and scroll management
-  var isMobileDevice =
-    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-      navigator.userAgent
+  // --- Mobile layout helpers ---------------------------------------------
+  var root = document.documentElement;
+
+  // Size the app to the *visible* viewport so the prompt stays above the
+  // on-screen keyboard (iOS does not shrink the layout viewport for it).
+  function syncViewport() {
+    var vv = window.visualViewport;
+    root.style.setProperty(
+      "--app-height",
+      (vv ? vv.height : window.innerHeight) + "px"
     );
-  var isTyping = false;
-  var scrollTimeout = null;
-
-  // Auto-scroll disabled - user controls scroll manually
-
-  // Fix mobile keyboard issues
-  if (isMobileDevice) {
-    // Ensure terminal input is focusable and accessible on mobile
-    setTimeout(function () {
-      var cmdInput = $(".cmd textarea, .cmd input").first();
-      if (cmdInput.length) {
-        // Make input focusable
-        cmdInput.attr("inputmode", "text");
-        cmdInput.css({
-          opacity: "1",
-          "pointer-events": "auto",
-          "-webkit-user-select": "text",
-          "user-select": "text",
-        });
+    if (window.scrollY !== 0 || window.scrollX !== 0) {
+      window.scrollTo(0, 0);
+    }
+    // Keyboard just opened/closed: keep the prompt in view while typing
+    var active = document.activeElement;
+    if (active && active.classList.contains("cmd-editable")) {
+      var scroller = document.querySelector(".terminal-scroller");
+      if (scroller) {
+        scroller.scrollTop = scroller.scrollHeight;
       }
-
-      // Focus terminal on tap anywhere
-      $(".terminal, .terminal-scroller, .terminal-output").on(
-        "touchstart click",
-        function (e) {
-          var input = $(".cmd textarea, .cmd input").first();
-          if (input.length) {
-            setTimeout(function () {
-              input.focus();
-            }, 100);
-          }
-        }
-      );
-    }, 1000);
-
-    // Prevent auto-submit on mobile keyboards
-    $(document).on("keydown", ".cmd textarea, .cmd input", function (e) {
-      if (e.keyCode === 13 || e.which === 13) {
-        // Track that user actually pressed enter
-        isTyping = false;
-      } else {
-        isTyping = true;
-      }
-    });
-
-    // Mobile scrolling disabled - user controls scroll manually
+    }
   }
+  syncViewport();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncViewport);
+    window.visualViewport.addEventListener("scroll", syncViewport);
+  }
+  window.addEventListener("resize", syncViewport);
+  window.addEventListener("orientationchange", syncViewport);
+
+  // Tappable shortcuts so the resume can be browsed without typing
+  var quickCommands = [
+    "about",
+    "skills",
+    "employment",
+    "education",
+    "languages",
+    "contact",
+    "socialmedia",
+    "photo",
+    "resume",
+    "help",
+    "clear",
+  ];
+
+  function runCommand(terminal, command) {
+    var output = document.querySelector(".terminal-output");
+    var before = output ? output.children.length : 0;
+    terminal.exec(command);
+    // Show the start of the new output rather than its end
+    setTimeout(function () {
+      var scroller = document.querySelector(".terminal-scroller");
+      if (!scroller || !output) return;
+      var first = output.children[before];
+      if (!first) {
+        scroller.scrollTop = 0;
+        return;
+      }
+      scroller.scrollTop +=
+        first.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        8;
+    }, 120);
+  }
+
+  function setupTerminal(terminal) {
+    var $terminal = $(".terminal").first();
+
+    // Wrap long lines at word boundaries instead of cutting words in half
+    // (matters on narrow screens, where almost every line wraps).
+    var originalEcho = terminal.echo;
+    terminal.echo = function (value, options) {
+      return originalEcho.call(
+        this,
+        value,
+        $.extend({ keepWords: true }, options)
+      );
+    };
+
+    var available = terminal.settings().completion;
+    var bar = $(
+      '<nav class="quick-commands" aria-label="' +
+        (currentLanguage === "fr" ? "Commandes rapides" : "Quick commands") +
+        '"></nav>'
+    );
+    quickCommands.forEach(function (command) {
+      if ($.isArray(available) && available.indexOf(command) === -1) return;
+      $('<button type="button"></button>')
+        .text(command)
+        .on("click", function () {
+          runCommand(terminal, command);
+        })
+        .appendTo(bar);
+    });
+    // Taps on the bar must not toggle the keyboard
+    bar.on("touchstart mousedown", function (e) {
+      e.stopPropagation();
+    });
+    $terminal.append(bar);
+  }
+
+  // The terminal is created asynchronously once the resume JSON has loaded
+  var waitForTerminal = setInterval(function () {
+    var $terminal = $(".terminal").first();
+    if ($terminal.length && $terminal.find(".cmd").length) {
+      clearInterval(waitForTerminal);
+      setupTerminal($terminal.terminal());
+    }
+  }, 100);
 });

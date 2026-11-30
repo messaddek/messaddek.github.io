@@ -803,3 +803,198 @@ body::before,
     border-width: 1px;
   }
 }
+
+/* ==========================================================================
+   Mobile experience
+   ========================================================================== */
+
+/* Tappable command shortcuts (touch / small screens only) */
+.quick-commands {
+  display: none;
+  flex: none;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  border-top: 1px solid rgba(0, 255, 65, 0.25);
+  background: rgba(5, 8, 20, 0.7);
+  position: relative;
+  z-index: 101;
+}
+
+.quick-commands::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-commands button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(0, 255, 65, 0.5);
+  border-radius: 20px;
+  background: rgba(0, 255, 65, 0.08);
+  color: var(--primary-color);
+  font-family: "JetBrains Mono", "Courier New", monospace;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.quick-commands button:active {
+  background: var(--primary-color);
+  color: var(--background-darker);
+}
+
+/* Hover effects stick after a tap on touch screens */
+@media (hover: none) {
+  .terminal .terminal-output div div:hover,
+  .terminal a[href]:hover,
+  .cmd a[href]:hover,
+  .lang-btn:hover {
+    transform: none;
+  }
+
+  .terminal .terminal-output div div:hover {
+    text-shadow: none;
+  }
+}
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  html,
+  body {
+    height: 100%;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    min-height: 0;
+  }
+
+  /* Full-screen terminal, sized to the visible viewport (see script.js) */
+  .page-container {
+    height: 100vh;
+    height: 100dvh;
+    height: var(--app-height, 100dvh);
+    min-height: 0;
+    align-items: stretch;
+    padding: max(6px, env(safe-area-inset-top))
+      max(6px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+  }
+
+  .terminal-wrapper,
+  .terminal-scroller .terminal-wrapper {
+    height: auto;
+    min-height: 0;
+  }
+
+  .terminal {
+    height: 100% !important;
+    min-height: 0;
+    max-height: none;
+    max-width: 100%;
+  }
+
+  .terminal-scroller {
+    min-height: 0;
+    max-height: none;
+    padding-bottom: 0;
+  }
+
+  /* Header bar tall enough to hold the language buttons */
+  .terminal::before {
+    flex: none;
+    height: 44px;
+    margin-bottom: 4px;
+  }
+
+  .terminal::after {
+    top: 17px;
+    left: 14px;
+    width: 10px;
+    height: 10px;
+  }
+
+  .language-selector {
+    top: calc(max(6px, env(safe-area-inset-top)) + 7px);
+    right: calc(max(6px, env(safe-area-inset-right)) + 9px);
+    gap: 6px;
+  }
+
+  .lang-btn {
+    height: 32px;
+    min-width: 58px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-width: 1px;
+    box-shadow: none;
+    touch-action: manipulation;
+  }
+
+  /* Keep the monospace grid exact so nothing is clipped on the right: the
+     library renders text at --size * 12px, so the size it measures to work
+     out the column count has to be the same value. */
+  .terminal,
+  .cmd {
+    font-size: calc(var(--size) * 12px) !important;
+    letter-spacing: 0 !important;
+  }
+
+  .cmd .cmd-prompt,
+  .terminal .cmd-prompt {
+    font-size: inherit !important;
+  }
+
+  .terminal .terminal-output div div[style*="font-weight: bold"],
+  .terminal .terminal-output div div b,
+  .terminal .terminal-output div div strong {
+    font-size: 1em;
+    letter-spacing: 0;
+  }
+
+  /* The prompt sticks to the bottom: give it a solid backdrop so scrolled
+     output does not show through it */
+  .terminal .cmd {
+    width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    background: #090d25 !important;
+    background-color: #090d25 !important;
+  }
+
+  .terminal a[href] {
+    overflow-wrap: anywhere;
+  }
+
+  .terminal a[href]::before {
+    content: none;
+  }
+
+  .quick-commands {
+    display: flex;
+  }
+}
+
+/* Touch devices of any width get the shortcut bar */
+@media (pointer: coarse) {
+  .quick-commands {
+    display: flex;
+  }
+}
+
+/* Narrow phones: slightly smaller type so lines still hold ~36 characters */
+@media (max-width: 360px) {
+  :root {
+    --size: 1.1;
+  }
+}

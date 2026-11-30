@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
+    <meta name="theme-color" content="#0a0e27" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta
       name="description"
@@ -57,17 +58,7 @@
   </head>
   <body>
     <!-- Language Selector -->
-    <div
-      class="language-selector"
-      style="
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 1000;
-        display: flex;
-        gap: 10px;
-      "
-    >
+    <div class="language-selector">
       <button
         onclick="switchLanguage('en')"
         id="lang-en"
