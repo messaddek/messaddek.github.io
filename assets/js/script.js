@@ -156,14 +156,19 @@ $(document).ready(function () {
     return (items || [])
       .map(function (item) {
         var lines = [];
-        var organisation = fields.organisation(item);
-        var title = fields.title(item);
-        var date = fields.date(item);
+        var pick = function (field) {
+          return fields[field] ? fields[field](item) : "";
+        };
+        var organisation = pick("organisation");
+        var title = pick("title");
+        var date = pick("date");
+        var text = pick("text");
         if (organisation) {
           lines.push("[[b;#00ff41;]" + esc(organisation) + "]");
         }
         if (title) lines.push("[[;#00d9ff;]" + esc(title) + "]");
         if (date) lines.push("[[;#8a8fa3;]" + esc(date) + "]");
+        if (text) lines.push(esc(text));
         return lines.join("\n");
       })
       .join("\n\n");
@@ -387,12 +392,14 @@ $(document).ready(function () {
           var isMobile = window.innerWidth <= 768;
           var size = isMobile ? "150px" : "200px";
           var html =
-            '<div style="text-align:center;margin:20px 0;"><img src="images/photo.jpg" alt="Mohammed Essaddek" loading="lazy" style="max-width:' +
+            '<div style="text-align:center;margin:20px 0;"><img src="images/photo.jpg" alt="Mohammed Essaddek" loading="lazy" style="width:' +
             size +
-            ';height:auto;border-radius:50%;border:3px solid #00ff41;box-shadow:0 0 20px rgba(0,255,65,0.5);"/></div>';
+            ";height:" +
+            size +
+            ';object-fit:cover;object-position:center top;border-radius:50%;border:3px solid #00ff41;box-shadow:0 0 20px rgba(0,255,65,0.5);"/></div>';
           if (terminalRef.instance) {
             terminalRef.instance.echo(html, { raw: true });
-            return; // prevent CMDResume from double-echoing the return value
+            return ""; // already echoed; returning nothing printed "undefined"
           }
           return html;
         },
@@ -408,8 +415,27 @@ $(document).ready(function () {
     ],
   };
 
-  // Education has the same row layout; replace the built-in on phones only
+  // Education and references have the same row layout; replace the
+  // built-ins on phones only
   if (isNarrowScreen) {
+    settings.customCommands.push(
+      listCommand(
+        {
+          name: "references",
+          title: "References",
+          description: "references",
+          data: "references",
+        },
+        {
+          organisation: function (reference) {
+            return reference.name;
+          },
+          text: function (reference) {
+            return reference.reference;
+          },
+        }
+      )
+    );
     settings.customCommands.push(
       listCommand(
         {
