@@ -415,9 +415,46 @@ $(document).ready(function () {
     ],
   };
 
+  // The summary is one block of prose with a bullet list in the middle. On
+  // phones, give it structure: headings stand out, each "Label: items"
+  // bullet puts its label on its own line, and "a | b | c" lines are split.
+  function formatAbout(summary) {
+    var esc = $.terminal.escape_brackets;
+    return String(summary || "")
+      .split("\n")
+      .map(function (line) {
+        var text = line.trim();
+        var bullet = text.match(/^[•\-*]\s*([^:]+?)\s*:\s*(.+)$/);
+        if (bullet) {
+          return "\n[[b;#00d9ff;]" + esc(bullet[1]) + "]\n" + esc(bullet[2]);
+        }
+        if (/^[^•].*:$/.test(text)) {
+          return "[[b;#00ff41;]" + esc(text.replace(/\s*:$/, "")) + "]";
+        }
+        if (text.indexOf(" | ") !== -1) {
+          return text
+            .split(" | ")
+            .map(function (part) {
+              return "[[;#8a8fa3;]" + esc(part.trim()) + "]";
+            })
+            .join("\n");
+        }
+        return esc(text);
+      })
+      .join("\n");
+  }
+
   // Education and references have the same row layout; replace the
   // built-ins on phones only
   if (isNarrowScreen) {
+    settings.customCommands.push({
+      name: "about",
+      title: "About",
+      description: "about me",
+      type: "calculated",
+      data: ["basics", "summary"],
+      handler: formatAbout,
+    });
     settings.customCommands.push(
       listCommand(
         {
